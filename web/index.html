@@ -1,0 +1,186 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>رادار الجفاف</title>
+<meta name="description" content="أداة مجانية تنبه المزارع إذا مزرعته بدأت تعطش، من بيانات الأقمار الصناعية.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Arabic:wght@400;600&family=Readex+Pro:wght@500;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
+<style>
+:root{color-scheme:light dark;
+--bg:light-dark(#efe4cf,#1b1712);--card:light-dark(#fbf6ec,#26211a);--ink:light-dark(#2a2218,#f1e8d8);--mute:light-dark(#6e604c,#b3a58f);
+--line:light-dark(#d9cab0,#3d352a);--green:#1f6b3a;--amber:#a85f00;--red:#c2261b;--grey:#5d5648}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:18px/1.6 "IBM Plex Sans Arabic",system-ui,sans-serif}
+main{max-width:640px;margin:0 auto;padding:24px 16px 48px}
+h1,h2{font-family:"Readex Pro",sans-serif;line-height:1.2;margin:0}
+.brand{font-size:16px;color:var(--mute);font-weight:600}
+h1{font-size:clamp(32px,8vw,44px);margin:6px 0 18px}
+.big{display:flex;align-items:center;justify-content:center;gap:12px;width:100%;min-height:88px;border:0;border-radius:22px;
+  background:var(--green);color:#fff;font:700 24px/1.2 "Readex Pro",sans-serif;cursor:pointer;box-shadow:0 10px 24px -12px #1f6b3a}
+.big svg{width:34px;height:34px;flex:none}
+.alt{display:block;width:100%;min-height:56px;margin-top:12px;border:2px solid var(--line);border-radius:16px;background:var(--card);color:var(--ink);font:600 18px "IBM Plex Sans Arabic",sans-serif;cursor:pointer}
+button:focus-visible,a:focus-visible{outline:3px solid #f0a63a;outline-offset:3px}
+#mapBox{display:none;margin-top:14px}#map{height:360px;border-radius:16px}
+.msg{margin-top:18px;padding:16px;border-radius:16px;background:var(--card);font-size:18px}
+#result{display:none;margin-top:20px}
+.card{border-radius:22px;padding:20px;color:#fff}
+.card.green{background:var(--green)}.card.amber{background:var(--amber)}.card.red{background:var(--red)}.card.bare,.card.unknown{background:var(--grey)}
+.card h2{font-size:34px;margin-bottom:6px}.card p{margin:0 0 12px}
+.card ol{margin:0;padding-inline-start:26px}.card li{margin-bottom:8px;font-size:19px}
+.note{font-size:15px;color:var(--mute);margin-top:12px}
+.row{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:14px}
+.row a,.row button{display:flex;align-items:center;justify-content:center;min-height:60px;border-radius:16px;font:600 18px "IBM Plex Sans Arabic",sans-serif;text-decoration:none;cursor:pointer;border:2px solid var(--line);background:var(--card);color:var(--ink)}
+.row .wa{background:#1a7f43;border-color:#1a7f43;color:#fff}
+details{margin-top:18px;background:var(--card);border-radius:16px;padding:12px 16px}summary{cursor:pointer;font-weight:600;min-height:32px}
+.nums{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin:10px 0}.nums div{font-size:13px;color:var(--mute)}.nums b{display:block;font-size:22px;color:var(--ink)}
+.fig{position:relative;height:170px}.fig svg{position:absolute;inset:0;width:100%;height:100%}
+footer{margin-top:28px;font-size:14px;color:var(--mute)}footer a{color:inherit}
+.spin{width:26px;height:26px;border:4px solid #fff6;border-top-color:#fff;border-radius:50%;animation:s 1s linear infinite}
+@keyframes s{to{transform:rotate(360deg)}}@media(prefers-reduced-motion:reduce){.spin{animation:none}}
+</style>
+</head>
+<body>
+<main>
+  <div class="brand">رادار الجفاف · مجاني</div>
+  <h1>كيف حال مزرعتك؟</h1>
+
+  <button class="big" id="here" type="button">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true"><path d="M12 21s-7-6.2-7-11.5A7 7 0 0 1 19 9.5C19 14.8 12 21 12 21z"/><circle cx="12" cy="9.5" r="2.6"/></svg>
+    <span id="hereTxt">أنا في مزرعتي، افحصها</span>
+  </button>
+  <button class="alt" id="pickBtn" type="button">أو اختر المزرعة على الخريطة</button>
+  <div id="mapBox"><div id="map" aria-label="خريطة بالأقمار الصناعية"></div>
+    <button class="alt" id="checkPin" type="button" disabled>اضغط على حقلك في الخريطة</button></div>
+  <div class="msg" id="msg" hidden></div>
+
+  <section id="result" aria-live="polite">
+    <div class="card" id="card"><h2 id="rTitle"></h2><p id="rReason"></p><div><b>وش تسوي:</b></div><ol id="rActions"></ol></div>
+    <p class="note">هذي نصائح عامة. لنصيحة تناسب محصولك تواصل مع مكتب الإرشاد الزراعي في وزارة البيئة والمياه والزراعة.</p>
+    <div class="row">
+      <button type="button" id="speak">اسمع التقرير</button>
+      <a class="wa" id="wa" href="#" target="_blank" rel="noopener">أرسله على واتساب</a>
+    </div>
+    <details><summary>الأرقام بالتفصيل</summary>
+      <div class="nums"><div>الخضرة NDVI<b id="dNdvi">-</b></div><div>رطوبة النبات NDMI<b id="dNdmi">-</b></div><div>رطوبة التربة<b id="dSoil">-</b></div></div>
+      <div class="fig"><svg id="chart" role="img" aria-label="رطوبة التربة آخر 12 شهر"></svg></div>
+      <p class="note" id="dNote"></p>
+    </details>
+  </section>
+
+  <footer>
+    أداة مجانية ومفتوحة المصدر. البيانات: Sentinel-2 عبر Microsoft Planetary Computer، ورطوبة التربة ERA5-Land عبر Open-Meteo، والصور من Esri.
+    رطوبة التربة تقديرية للمنطقة (حوالي 9 كم) وما تشوف الري داخل الحقل، فالحكم الأساسي على خضرة النبات.
+  </footer>
+</main>
+
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<script>
+{
+// Keep these rules in sync with bot/drought_radar/alerts.py
+const T={green:'الحقل بخير',amber:'انتبه للحقل',red:'تنبيه جفاف',bare:'ما في زرع واضح',unknown:'ما قدرنا نقرأ الأرض'};
+const A={
+ green:['استمر على جدول الري الحالي.','افحص خطوط التنقيط مرة في الأسبوع.'],
+ amber:['اسقِ في الليل أو الصبح بدري عشان يقل التبخر.','افحص خطوط التنقيط والرشاشات وصلّح أي تسريب.'],
+ red:['زد الري على هذا الحقل هالأسبوع، ويكون في الليل أو الصبح بدري.','افحص المضخة وخطوط الري اليوم، وغطِّ التربة حول النبات بقش أو مخلفات نباتية عشان تحفظ الرطوبة.'],
+ bare:['إذا كان الحقل مزروع، تأكد من الموقع واضغط من وسط الحقل.'],
+ unknown:['جرّب مرة ثانية بعد أيام.']};
+const NOTE='هذي نصائح عامة. لنصيحة تناسب محصولك تواصل مع مكتب الإرشاد الزراعي في وزارة البيئة والمياه والزراعة.';
+const $=id=>document.getElementById(id);
+const ymd=d=>`${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`;
+async function j(url,body){const r=await fetch(url,body?{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)}:{});if(!r.ok)throw new Error(r.status);return r.json()}
+
+async function soil(lat,lon){
+  const end=new Date(Date.now()-6*864e5),start=new Date(end.getFullYear(),end.getMonth()-11,1);
+  const u=`https://archive-api.open-meteo.com/v1/archive?latitude=${lat.toFixed(4)}&longitude=${lon.toFixed(4)}&start_date=${ymd(start)}&end_date=${ymd(end)}&hourly=soil_moisture_0_to_7cm&timezone=GMT`;
+  const h=(await j(u)).hourly,m={},vals=[];
+  h.time.forEach((t,i)=>{const v=h.soil_moisture_0_to_7cm[i];if(v==null)return;(m[t.slice(0,7)]??=[]).push(v);vals.push(v)});
+  const mean=a=>a.reduce((x,y)=>x+y,0)/a.length;
+  const monthly=Object.keys(m).sort().map(k=>[k,mean(m[k])]);
+  return {monthly,now:vals.length?mean(vals.slice(-168)):null,avg:monthly.length?mean(monthly.map(x=>x[1])):null};
+}
+function poly(lat,lon,r=150){const a=r/111320,b=r/(111320*Math.max(Math.cos(lat*Math.PI/180),.2));
+  return {type:'Polygon',coordinates:[[[lon-b,lat-a],[lon+b,lat-a],[lon+b,lat+a],[lon-b,lat+a],[lon-b,lat-a]]]}}
+function firstMean(o){if(o&&typeof o==='object'){if(typeof o.mean==='number')return o.mean;for(const v of Object.values(o)){const m=firstMean(v);if(m!=null)return m}}return null}
+async function idx(id,geom,a,b){
+  const base=`https://planetarycomputer.microsoft.com/api/data/v1/item/statistics?collection=sentinel-2-l2a&item=${encodeURIComponent(id)}&assets=${a}&assets=${b}`;
+  const tries=[`${base}&asset_as_band=true&expression=${encodeURIComponent(`(${a}-${b})/(${a}+${b})`)}`,`${base}&expression=${encodeURIComponent(`(${a}_b1-${b}_b1)/(${a}_b1+${b}_b1)`)}`];
+  for(const u of tries){try{const m=firstMean(await j(u,{type:'Feature',properties:{},geometry:geom}));if(m!=null&&m>=-1&&m<=1)return m}catch(e){}}
+  return null;
+}
+async function veg(lat,lon){
+  const end=new Date(),start=new Date(Date.now()-75*864e5);
+  const s=await j('https://planetarycomputer.microsoft.com/api/stac/v1/search',{collections:['sentinel-2-l2a'],intersects:{type:'Point',coordinates:[lon,lat]},
+    datetime:`${start.toISOString().slice(0,10)}T00:00:00Z/${end.toISOString().slice(0,10)}T23:59:59Z`,query:{'eo:cloud_cover':{lt:20}},sortby:[{field:'datetime',direction:'desc'}],limit:8});
+  const g=poly(lat,lon),out=[];
+  for(const f of (s.features||[]).slice(0,4)){const ndvi=await idx(f.id,g,'B08','B04');if(ndvi==null)continue;out.push({date:f.properties.datetime.slice(0,10),ndvi,ndmi:await idx(f.id,g,'B08','B11')})}
+  return out;
+}
+function evaluate(sc,so){
+  const soilLow=so&&so.now!=null&&so.avg&&so.now<0.7*so.avg;
+  if(!sc.length)return{level:'unknown',reason:'الغيوم أو عطل مؤقت منعنا نشوف الحقل هالمرة.'};
+  const now=sc[0],old=sc.length>1?sc[sc.length-1]:null,drop=old?old.ndvi-now.ndvi:0;
+  if(now.ndvi<0.15&&(!old||old.ndvi<0.15))return{level:'bare',reason:'الأرض في هذا الموقع شكلها بدون زرع حاليا.'};
+  const dry=now.ndmi!=null&&now.ndmi<0;
+  if((dry&&drop>0.08)||drop>0.15||(soilLow&&drop>0.05))return{level:'red',reason:`خضرة الحقل نزلت ${Math.round(drop*100)}% في آخر أسابيع، والنبات يبين عليه العطش.`};
+  if(drop>0.05||(now.ndmi!=null&&now.ndmi<0.1)||soilLow)return{level:'amber',reason:'النبات بدأ يبين عليه شوية عطش، أو التربة أجف من العادة.'};
+  return{level:'green',reason:'الخضرة ورطوبة النبات طبيعية.'};
+}
+
+let report='';
+function busy(on,txt){$('here').disabled=on;$('hereTxt').textContent=on?txt:'أنا في مزرعتي، افحصها';
+  const sp=$('here').querySelector('.spin');if(on&&!sp){const d=document.createElement('div');d.className='spin';$('here').prepend(d)}if(!on&&sp)sp.remove()}
+function say(t){const m=$('msg');m.hidden=!t;m.textContent=t||''}
+
+async function check(lat,lon){
+  say('');busy(true,'نقرأ الأقمار الصناعية...');$('result').style.display='none';
+  const [so,sc]=await Promise.all([soil(lat,lon).catch(()=>null),veg(lat,lon).catch(()=>[])]);
+  busy(false);
+  const r=evaluate(sc,so);
+  $('card').className='card '+r.level;$('rTitle').textContent=T[r.level];$('rReason').textContent=r.reason;
+  $('rActions').innerHTML='';A[r.level].forEach(a=>{const li=document.createElement('li');li.textContent=a;$('rActions').append(li)});
+  report=`رادار الجفاف\nالحالة: ${T[r.level]}\n${r.reason}\n\nوش تسوي:\n${A[r.level].map((a,i)=>`${i+1}. ${a}`).join('\n')}\n\n${NOTE}`;
+  $('wa').href='https://wa.me/?text='+encodeURIComponent(report+`\nالموقع: https://maps.google.com/?q=${lat.toFixed(5)},${lon.toFixed(5)}`);
+  $('dNdvi').textContent=sc[0]?sc[0].ndvi.toFixed(2):'-';$('dNdmi').textContent=sc[0]&&sc[0].ndmi!=null?sc[0].ndmi.toFixed(2):'-';
+  $('dSoil').textContent=so&&so.now!=null?so.now.toFixed(2):'-';
+  $('dNote').textContent=(sc[0]?`آخر صورة صافية للحقل: ${sc[0].date}. `:'')+(so?'رطوبة التربة م³/م³ للطبقة 0-7 سم، متوسط المنطقة.':'ما قدرنا نجيب رطوبة التربة الحين.');
+  $('result').style.display='block';drawChart(so);$('result').scrollIntoView({behavior:'smooth',block:'start'});
+}
+
+$('here').addEventListener('click',()=>{
+  if(!navigator.geolocation){say('جهازك ما يدعم تحديد الموقع. اختر المزرعة من الخريطة.');return}
+  busy(true,'نحدد موقعك...');
+  navigator.geolocation.getCurrentPosition(p=>check(p.coords.latitude,p.coords.longitude),
+    ()=>{busy(false);say('ما قدرنا نعرف موقعك. اسمح بالموقع من إعدادات المتصفح، أو اختر المزرعة من الخريطة.')},{enableHighAccuracy:true,timeout:20000});
+});
+
+let map,pin,pinLL;
+$('pickBtn').addEventListener('click',()=>{
+  $('mapBox').style.display='block';if(map)return;
+  map=L.map('map').setView([24.5,45],5);
+  L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}',{maxZoom:18,attribution:'Imagery © Esri'}).addTo(map);
+  map.on('click',e=>{pinLL=e.latlng;if(pin)pin.setLatLng(e.latlng);else pin=L.circleMarker(e.latlng,{radius:10,color:'#fff',weight:3,fillColor:'#1f6b3a',fillOpacity:1}).addTo(map);
+    $('checkPin').disabled=false;$('checkPin').textContent='افحص هذا الحقل'});
+});
+$('checkPin').addEventListener('click',()=>pinLL&&check(pinLL.lat,pinLL.lng));
+
+$('speak').addEventListener('click',()=>{
+  if(!('speechSynthesis' in window)){say('جهازك ما يدعم القراءة الصوتية.');return}
+  speechSynthesis.cancel();const u=new SpeechSynthesisUtterance(report.replace(/\n/g,'. '));u.lang='ar-SA';u.rate=0.9;speechSynthesis.speak(u);
+});
+
+const MN=['ينا','فبر','مار','أبر','ماي','يون','يول','أغس','سبت','أكت','نوف','ديس'];
+function drawChart(so){
+  const s=$('chart');if(!so||!so.monthly.length){s.innerHTML='';return}
+  const W=s.clientWidth||300,H=s.clientHeight||170,P=28,d=so.monthly,max=Math.max(0.1,...d.map(x=>x[1]))*1.2;
+  const X=i=>P+(W-2*P)*i/Math.max(1,d.length-1),Y=v=>H-P-(H-2*P)*v/max;
+  let o=`<polyline points="${d.map((x,i)=>X(i)+','+Y(x[1])).join(' ')}" fill="none" stroke="#1f6b3a" stroke-width="3"/>`;
+  d.forEach((x,i)=>{o+=`<circle cx="${X(i)}" cy="${Y(x[1])}" r="3.5" fill="#1f6b3a"/>`;if(i%2===0)o+=`<text x="${X(i)}" y="${H-8}" font-size="11" text-anchor="middle" fill="currentColor">${MN[+x[0].slice(5)-1]}</text>`});
+  s.innerHTML=o;
+}
+}
+</script>
+</body>
+</html>

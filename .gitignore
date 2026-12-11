@@ -1,0 +1,7 @@
+# farmer phone numbers and locations: never commit
+farms.json
+*.tmp
+.env
+__pycache__/
+.pytest_cache/
+*.egg-info/
