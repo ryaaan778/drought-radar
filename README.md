@@ -34,23 +34,27 @@
 
 ## التشغيل
 
-### الموقع
-الملف `web/index.html` صفحة واحدة بدون أي تجهيز. ينزل تلقائيا على GitHub Pages من `.github/workflows/pages.yml` (فعّل Pages من إعدادات المستودع واختر GitHub Actions).
+### الموقع والبوت (Netlify، مجاني)
+- `web/` الموقع: صفحة واحدة، والمنطق في `web/radar.mjs`.
+- `netlify/functions/whatsapp.mjs` بوت واتساب على `/api/whatsapp`.
+- `netlify/functions/weekly.mjs` تقرير أسبوعي كل خميس 7 الصبح بتوقيت الرياض.
+- اربط المستودع بـ Netlify، أو `netlify deploy --prod`. ربط واتساب في [docs/whatsapp-setup.md](docs/whatsapp-setup.md).
 
-### البوت (Python 3.9 أو أحدث، بدون مكتبات خارجية)
+```bash
+npm install
+npm test          # اختبارات JavaScript
+```
+
+### نسخة Python (للطرفية أو الاستضافة الذاتية)
 ```bash
 cd bot
 python -m drought_radar check 26.45 43.75   # تقرير لنقطة وحدة
 python -m drought_radar chat                # جرّب البوت في الطرفية
-python -m drought_radar weekly --store farms.json          # تجربة بدون إرسال
-python -m pytest -q                          # الاختبارات
+python -m pytest -q
 ```
 
-### ربط واتساب
-الشرح في [docs/whatsapp-setup.md](docs/whatsapp-setup.md). يحتاج حساب Meta للمطورين ورقم واتساب للأعمال، وهذي يسويها صاحب المشروع بنفسه.
-
 ## الخصوصية
-أرقام المزارعين ومواقعهم تنحفظ في `farms.json` على الخادم فقط، والملف مستبعد من Git. ما نبيع ولا نشارك أي بيانات.
+أرقام المزارعين ومواقعهم تنحفظ في مخزن خاص على Netlify (أو `farms.json` في نسخة Python)، وما تنرفع على GitHub. ما نبيع ولا نشارك أي بيانات.
 
 ## الخطة الجاية
 - طبقة المياه الجوفية من GRACE (تفاصيل في [docs/data-sources.md](docs/data-sources.md)).

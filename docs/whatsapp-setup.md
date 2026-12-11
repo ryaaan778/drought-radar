@@ -1,22 +1,37 @@
-# ربط البوت بواتساب / Connecting WhatsApp
+# ربط رادار الجفاف بواتساب
 
-البوت جاهز من ناحية المنطق (`bot/drought_radar/bot.py`) ومحول WhatsApp Cloud API (`bot/drought_radar/whatsapp_cloud.py`). الخطوات اللي باقية يسويها صاحب المشروع بحسابه:
+الموقع والبوت كلهم على Netlify (مجاني). البوت جاهز على الرابط:
+`https://YOUR-SITE.netlify.app/api/whatsapp`
 
-1. سوّ تطبيق في Meta for Developers وأضف منتج WhatsApp.
-2. خذ رقم الهاتف التجريبي (Phone number ID) ورمز الوصول (Access token).
-3. شغّل الخادم:
-   ```bash
-   cd bot && pip install flask
-   export WHATSAPP_TOKEN=... WHATSAPP_PHONE_ID=... WHATSAPP_VERIFY_TOKEN=any-secret FARMS_FILE=farms.json
-   python -m drought_radar.whatsapp_cloud
-   ```
-   أي استضافة مجانية تدعم Python تكفي في البداية (Render أو Railway أو Fly.io أو جهاز خاص).
-4. في إعدادات Webhook عند Meta حط الرابط `https://YOUR-HOST/webhook` ونفس `WHATSAPP_VERIFY_TOKEN`، واشترك في `messages`.
-5. التقرير الأسبوعي: شغّل `python -m drought_radar weekly --store farms.json --send` مرة في الأسبوع (cron).
+الخطوات اللي باقية يسويها صاحب المشروع بحسابه:
+
+1. سوّ حساب مطور في Meta for Developers (developers.facebook.com)، ثم تطبيق جديد من نوع Business، وأضف له منتج WhatsApp.
+2. من صفحة WhatsApp > API Setup خذ:
+   - **Phone number ID**
+   - **Access token** (للتجربة مؤقت 24 ساعة، وللتشغيل الدائم سو System User token من Business Settings)
+   - من App settings > Basic خذ **App secret**
+3. في Netlify: Site configuration > Environment variables، أضف (النطاق Functions):
+   - `WHATSAPP_TOKEN` = الـ Access token
+   - `WHATSAPP_PHONE_ID` = Phone number ID
+   - `WHATSAPP_VERIFY_TOKEN` = أي كلمة سر تختارها
+   - `WHATSAPP_APP_SECRET` = App secret
+   ثم اعمل Redeploy.
+4. في Meta: WhatsApp > Configuration > Webhook:
+   - Callback URL: `https://YOUR-SITE.netlify.app/api/whatsapp`
+   - Verify token: نفس `WHATSAPP_VERIFY_TOKEN`
+   - اشترك في حقل `messages`.
+5. التقرير الأسبوعي يطلع كل خميس الساعة 7 الصبح بتوقيت الرياض. لأنه يوصل بعد أكثر من 24 ساعة من آخر رسالة للمزارع، واتساب يطلب **قالب رسالة معتمد**:
+   - في WhatsApp Manager > Message templates سو قالب اسمه `drought_weekly`، الفئة Utility، اللغة Arabic، والنص:
+     `تقرير مزرعتك الأسبوعي من رادار الجفاف: {{1}} للتفاصيل اكتب: حالة`
+   - بعد ما ينقبل أضف في Netlify: `WHATSAPP_TEMPLATE` = `drought_weekly`
+6. للتجربة: رقم Meta التجريبي يرسل بس للأرقام اللي تضيفها في قائمة المستلمين. للإطلاق للكل تحتاج رقم واتساب أعمال حقيقي وتوثيق النشاط التجاري عند Meta.
 
 ملاحظات:
-- واتساب يسمح بالرد الحر خلال 24 ساعة من آخر رسالة للمزارع. التقرير الأسبوعي خارج هذي المدة يحتاج **قالب رسالة معتمد** من Meta. قدّم قالب بسيط مثل: «تقرير مزرعتك الأسبوعي جاهز: {{1}}».
-- Meta تحاسب على بعض أنواع الرسائل حسب الدولة. راجع أسعار Meta الحالية قبل التشغيل الواسع.
-- بديل بدون Meta: نفس `handle()` يشتغل مع Telegram أو SMS، تحتاج بس محول صغير.
+- لا تحط أي توكن أو كلمة سر في الكود أو في المحادثات. مكانها إعدادات Netlify فقط.
+- Meta تحاسب على بعض أنواع الرسائل حسب الدولة. راجع أسعار Meta الحالية قبل التوسع.
+- أرقام المزارعين ومواقعهم تنحفظ في Netlify Blobs (مخزن خاص للموقع)، وما يعرضها أي رابط.
 
-English: the chat logic is platform-independent. Create your own Meta app, set the four environment variables above, run the Flask webhook, register it in Meta's webhook settings, and run the weekly job with cron. Proactive weekly messages outside the 24-hour window need an approved message template.
+---
+
+## English summary
+Site and bot both run on Netlify. Create a Meta developer app with the WhatsApp product, put `WHATSAPP_TOKEN`, `WHATSAPP_PHONE_ID`, `WHATSAPP_VERIFY_TOKEN` and `WHATSAPP_APP_SECRET` in Netlify environment variables (Functions scope), redeploy, then register `https://YOUR-SITE.netlify.app/api/whatsapp` as the webhook and subscribe to `messages`. For the weekly report, get a Utility template with one `{{1}}` variable approved and set `WHATSAPP_TEMPLATE`. The Python package in `bot/` mirrors the same logic for command-line use and self-hosting.

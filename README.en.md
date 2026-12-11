@@ -26,21 +26,18 @@ All sources are free and need no API key or sign-up.
 
 ## Run it
 
-Website: `web/index.html` is a single static page, deployed to GitHub Pages by `.github/workflows/pages.yml`.
+Site and bot run free on Netlify: `web/` is the static site (logic in `web/radar.mjs`), `netlify/functions/whatsapp.mjs` is the webhook at `/api/whatsapp`, and `netlify/functions/weekly.mjs` sends a weekly report every Thursday 07:00 Riyadh time. `npm install && npm test` runs the JS tests. WhatsApp setup: [docs/whatsapp-setup.md](docs/whatsapp-setup.md).
 
-Bot (Python 3.9+, standard library only):
+The Python package in `bot/` mirrors the same rules for the command line and self-hosting:
 ```bash
 cd bot
 python -m drought_radar check 26.45 43.75
 python -m drought_radar chat
-python -m drought_radar weekly --store farms.json
 python -m pytest -q
 ```
 
-WhatsApp: see [docs/whatsapp-setup.md](docs/whatsapp-setup.md).
-
 ## Privacy
-Farmer phone numbers and locations stay in `farms.json` on the server only; the file is git-ignored.
+Farmer phone numbers and locations stay in a private Netlify Blobs store (or `farms.json` for the Python version); never in Git.
 
 ## Roadmap
 GRACE groundwater layer ([docs/data-sources.md](docs/data-sources.md)), Arabic voice notes, crop-specific rules with agronomists, partnerships to keep it free.

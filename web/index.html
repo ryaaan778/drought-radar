@@ -77,58 +77,9 @@ footer{margin-top:28px;font-size:14px;color:var(--mute)}footer a{color:inherit}
 </main>
 
 <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
-<script>
-{
-// Keep these rules in sync with bot/drought_radar/alerts.py
-const T={green:'الحقل بخير',amber:'انتبه للحقل',red:'تنبيه جفاف',bare:'ما في زرع واضح',unknown:'ما قدرنا نقرأ الأرض'};
-const A={
- green:['استمر على جدول الري الحالي.','افحص خطوط التنقيط مرة في الأسبوع.'],
- amber:['اسقِ في الليل أو الصبح بدري عشان يقل التبخر.','افحص خطوط التنقيط والرشاشات وصلّح أي تسريب.'],
- red:['زد الري على هذا الحقل هالأسبوع، ويكون في الليل أو الصبح بدري.','افحص المضخة وخطوط الري اليوم، وغطِّ التربة حول النبات بقش أو مخلفات نباتية عشان تحفظ الرطوبة.'],
- bare:['إذا كان الحقل مزروع، تأكد من الموقع واضغط من وسط الحقل.'],
- unknown:['جرّب مرة ثانية بعد أيام.']};
-const NOTE='هذي نصائح عامة. لنصيحة تناسب محصولك تواصل مع مكتب الإرشاد الزراعي في وزارة البيئة والمياه والزراعة.';
+<script type="module">
+import {TITLES as T,ACTIONS as A,readFarm,evaluate,reportText} from './radar.mjs';
 const $=id=>document.getElementById(id);
-const ymd=d=>`${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`;
-async function j(url,body){const r=await fetch(url,body?{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)}:{});if(!r.ok)throw new Error(r.status);return r.json()}
-
-async function soil(lat,lon){
-  const end=new Date(Date.now()-6*864e5),start=new Date(end.getFullYear(),end.getMonth()-11,1);
-  const u=`https://archive-api.open-meteo.com/v1/archive?latitude=${lat.toFixed(4)}&longitude=${lon.toFixed(4)}&start_date=${ymd(start)}&end_date=${ymd(end)}&hourly=soil_moisture_0_to_7cm&timezone=GMT`;
-  const h=(await j(u)).hourly,m={},vals=[];
-  h.time.forEach((t,i)=>{const v=h.soil_moisture_0_to_7cm[i];if(v==null)return;(m[t.slice(0,7)]??=[]).push(v);vals.push(v)});
-  const mean=a=>a.reduce((x,y)=>x+y,0)/a.length;
-  const monthly=Object.keys(m).sort().map(k=>[k,mean(m[k])]);
-  return {monthly,now:vals.length?mean(vals.slice(-168)):null,avg:monthly.length?mean(monthly.map(x=>x[1])):null};
-}
-function poly(lat,lon,r=150){const a=r/111320,b=r/(111320*Math.max(Math.cos(lat*Math.PI/180),.2));
-  return {type:'Polygon',coordinates:[[[lon-b,lat-a],[lon+b,lat-a],[lon+b,lat+a],[lon-b,lat+a],[lon-b,lat-a]]]}}
-function firstMean(o){if(o&&typeof o==='object'){if(typeof o.mean==='number')return o.mean;for(const v of Object.values(o)){const m=firstMean(v);if(m!=null)return m}}return null}
-async function idx(id,geom,a,b){
-  const base=`https://planetarycomputer.microsoft.com/api/data/v1/item/statistics?collection=sentinel-2-l2a&item=${encodeURIComponent(id)}&assets=${a}&assets=${b}`;
-  const tries=[`${base}&asset_as_band=true&expression=${encodeURIComponent(`(${a}-${b})/(${a}+${b})`)}`,`${base}&expression=${encodeURIComponent(`(${a}_b1-${b}_b1)/(${a}_b1+${b}_b1)`)}`];
-  for(const u of tries){try{const m=firstMean(await j(u,{type:'Feature',properties:{},geometry:geom}));if(m!=null&&m>=-1&&m<=1)return m}catch(e){}}
-  return null;
-}
-async function veg(lat,lon){
-  const end=new Date(),start=new Date(Date.now()-75*864e5);
-  const s=await j('https://planetarycomputer.microsoft.com/api/stac/v1/search',{collections:['sentinel-2-l2a'],intersects:{type:'Point',coordinates:[lon,lat]},
-    datetime:`${start.toISOString().slice(0,10)}T00:00:00Z/${end.toISOString().slice(0,10)}T23:59:59Z`,query:{'eo:cloud_cover':{lt:20}},sortby:[{field:'datetime',direction:'desc'}],limit:8});
-  const g=poly(lat,lon),out=[];
-  for(const f of (s.features||[]).slice(0,4)){const ndvi=await idx(f.id,g,'B08','B04');if(ndvi==null)continue;out.push({date:f.properties.datetime.slice(0,10),ndvi,ndmi:await idx(f.id,g,'B08','B11')})}
-  return out;
-}
-function evaluate(sc,so){
-  const soilLow=so&&so.now!=null&&so.avg&&so.now<0.7*so.avg;
-  if(!sc.length)return{level:'unknown',reason:'الغيوم أو عطل مؤقت منعنا نشوف الحقل هالمرة.'};
-  const now=sc[0],old=sc.length>1?sc[sc.length-1]:null,drop=old?old.ndvi-now.ndvi:0;
-  if(now.ndvi<0.15&&(!old||old.ndvi<0.15))return{level:'bare',reason:'الأرض في هذا الموقع شكلها بدون زرع حاليا.'};
-  const dry=now.ndmi!=null&&now.ndmi<0;
-  if((dry&&drop>0.08)||drop>0.15||(soilLow&&drop>0.05))return{level:'red',reason:`خضرة الحقل نزلت ${Math.round(drop*100)}% في آخر أسابيع، والنبات يبين عليه العطش.`};
-  if(drop>0.05||(now.ndmi!=null&&now.ndmi<0.1)||soilLow)return{level:'amber',reason:'النبات بدأ يبين عليه شوية عطش، أو التربة أجف من العادة.'};
-  return{level:'green',reason:'الخضرة ورطوبة النبات طبيعية.'};
-}
-
 let report='';
 function busy(on,txt){$('here').disabled=on;$('hereTxt').textContent=on?txt:'أنا في مزرعتي، افحصها';
   const sp=$('here').querySelector('.spin');if(on&&!sp){const d=document.createElement('div');d.className='spin';$('here').prepend(d)}if(!on&&sp)sp.remove()}
@@ -136,12 +87,12 @@ function say(t){const m=$('msg');m.hidden=!t;m.textContent=t||''}
 
 async function check(lat,lon){
   say('');busy(true,'نقرأ الأقمار الصناعية...');$('result').style.display='none';
-  const [so,sc]=await Promise.all([soil(lat,lon).catch(()=>null),veg(lat,lon).catch(()=>[])]);
+  const reading=await readFarm(lat,lon),so=reading.soil,sc=reading.scenes;
   busy(false);
-  const r=evaluate(sc,so);
+  const r=evaluate(reading);
   $('card').className='card '+r.level;$('rTitle').textContent=T[r.level];$('rReason').textContent=r.reason;
   $('rActions').innerHTML='';A[r.level].forEach(a=>{const li=document.createElement('li');li.textContent=a;$('rActions').append(li)});
-  report=`رادار الجفاف\nالحالة: ${T[r.level]}\n${r.reason}\n\nوش تسوي:\n${A[r.level].map((a,i)=>`${i+1}. ${a}`).join('\n')}\n\n${NOTE}`;
+  report=reportText(r);
   $('wa').href='https://wa.me/?text='+encodeURIComponent(report+`\nالموقع: https://maps.google.com/?q=${lat.toFixed(5)},${lon.toFixed(5)}`);
   $('dNdvi').textContent=sc[0]?sc[0].ndvi.toFixed(2):'-';$('dNdmi').textContent=sc[0]&&sc[0].ndmi!=null?sc[0].ndmi.toFixed(2):'-';
   $('dSoil').textContent=so&&so.now!=null?so.now.toFixed(2):'-';
@@ -179,7 +130,6 @@ function drawChart(so){
   let o=`<polyline points="${d.map((x,i)=>X(i)+','+Y(x[1])).join(' ')}" fill="none" stroke="#1f6b3a" stroke-width="3"/>`;
   d.forEach((x,i)=>{o+=`<circle cx="${X(i)}" cy="${Y(x[1])}" r="3.5" fill="#1f6b3a"/>`;if(i%2===0)o+=`<text x="${X(i)}" y="${H-8}" font-size="11" text-anchor="middle" fill="currentColor">${MN[+x[0].slice(5)-1]}</text>`});
   s.innerHTML=o;
-}
 }
 </script>
 </body>
